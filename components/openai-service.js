@@ -1,7 +1,8 @@
 require('dotenv').config();
 
-const apiKey = process.env.OPENAI_API_KEY || "tu_openai_api_key_aqui";
-const apiUrl = "https://api.openai.com/v1/chat/completions";
+// Configuración para OpenRouter
+const apiKey = process.env.OPENROUTER_API_KEY || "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";
+const apiUrl = "https://openrouter.ai/api/v1/chat/completions";
 
 async function getAIResponse(userPrompt, context = null, messageHistory = []) {
     try {
@@ -27,7 +28,7 @@ async function getAIResponse(userPrompt, context = null, messageHistory = []) {
         messages.push({ role: "user", content: userPrompt });
 
         const requestBody = {
-            model: "gpt-3.5-turbo",
+            model: "openai/gpt-3.5-turbo", // Modelo en formato OpenRouter
             messages: messages
         };
 
@@ -35,14 +36,16 @@ async function getAIResponse(userPrompt, context = null, messageHistory = []) {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
-                'Authorization': `Bearer ${apiKey}`
+                'Authorization': `Bearer ${apiKey}`,
+                'HTTP-Referer': 'https://localhost:3000', // Requerido por OpenRouter
+                'X-Title': 'WhatsApp Bot' // Opcional pero recomendado
             },
             body: JSON.stringify(requestBody)
         });
 
         if (!response.ok) {
             const errorText = await response.text();
-            console.error('Error en la respuesta de OpenAI:', response.status, errorText);
+            console.error('Error en la respuesta de OpenRouter:', response.status, errorText);
             return "Lo siento, hubo un error al procesar tu mensaje. Por favor intenta de nuevo.";
         }
 
@@ -54,10 +57,9 @@ async function getAIResponse(userPrompt, context = null, messageHistory = []) {
             return "Lo siento, no pude generar una respuesta. Por favor intenta de nuevo.";
         }
     } catch (error) {
-        console.error('Error al llamar a la API de OpenAI:', error);
+        console.error('Error al llamar a la API de OpenRouter:', error);
         return "Lo siento, hubo un error al procesar tu mensaje. Por favor intenta de nuevo.";
     }
 }
 
 module.exports = { getAIResponse };
-

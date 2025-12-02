@@ -214,11 +214,7 @@ async function handleIncomingMessage(fromNumber, messageBody, messageSid = null)
             }
         }
         
-        // Enviar mensaje de error al usuario
-        await sendTextMessage(fromNumber, "Lo siento, hubo un error al procesar tu mensaje. Por favor intenta de nuevo.", contact ? contact.id : null, conversation ? conversation.id : null)
-            .catch((sendErr) => {
-                console.error("✗ Error al enviar mensaje de error:", sendErr.message);
-            });
+        // Ya no se envía mensaje de error al usuario para evitar spam
     }
 }
 
