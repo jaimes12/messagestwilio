@@ -8,7 +8,12 @@ const db = require('./database');
 
 const client = require('twilio')(accountSid, authToken);
 
-async function sendTextMessage(sender, message, contactId = null, conversationId = null) {
+// URLs de imágenes para ejemplos
+const IMAGENES = {
+    paquetes: 'https://pub-b1383efc977a4830ab362e9f570965d3.r2.dev/cumplebasica.jpg'
+};
+
+async function sendTextMessage(sender, message, contactId = null, conversationId = null, aiResponse = null, mediaUrl = null) {
     return new Promise(async (resolve, reject) => {
         try {
             // Asegurarse de que el número no tenga '+' al inicio para evitar doble +
@@ -16,15 +21,23 @@ async function sendTextMessage(sender, message, contactId = null, conversationId
             const toNumber = 'whatsapp:+' + cleanNumber;
             console.log(`Enviando mensaje a: ${toNumber}`);
             console.log(`Mensaje: ${message}`);
+            if (mediaUrl) console.log(`Con imagen: ${mediaUrl}`);
             
             // Usar número de producción si está configurado, sino usar Sandbox
             const fromNumber = process.env.TWILIO_WHATSAPP_FROM || 'whatsapp:+14155238886';
             
-            const twilioMessage = await client.messages.create({
+            // Configurar mensaje con o sin imagen
+            const messageConfig = {
                 from: fromNumber,
                 body: message,
                 to: toNumber
-            });
+            };
+            
+            if (mediaUrl) {
+                messageConfig.mediaUrl = [mediaUrl];
+            }
+            
+            const twilioMessage = await client.messages.create(messageConfig);
             
             console.log(`✓ Mensaje enviado exitosamente. SID: ${twilioMessage.sid}`);
             
@@ -35,7 +48,7 @@ async function sendTextMessage(sender, message, contactId = null, conversationId
                         messageSid: twilioMessage.sid,
                         direction: 'outbound',
                         messageBody: message,
-                        aiResponse: null,
+                        aiResponse: aiResponse,
                         status: twilioMessage.status,
                         twilioStatus: twilioMessage.status,
                         conversationId: conversationId
@@ -158,19 +171,26 @@ async function handleIncomingMessage(fromNumber, messageBody, messageSid = null)
         // Si no es una opción del menú, procesar con OpenAI usando el contexto de ventas
         console.log(`Procesando mensaje de ${fromNumber}: ${messageBody}`);
         
-        // Obtener los últimos 4 mensajes para contexto
+        // Obtener las últimas 4 interacciones para contexto (8 mensajes: 4 user + 4 assistant)
         let messageHistory = [];
         try {
-            const recentMessages = await db.getContactMessages(contact.id, 4);
+            const recentMessages = await db.getContactMessages(contact.id, 10); // Traer 10 para excluir el actual
             // Formatear el historial (excluyendo el mensaje actual que acabamos de guardar)
             messageHistory = recentMessages
                 .filter(msg => msg.message_body !== messageBody) // Excluir el mensaje actual
-                .slice(0, 4) // Tomar máximo 4
+                .slice(-8) // Tomar los últimos 8 (4 interacciones = 4 user + 4 assistant)
                 .map(msg => ({
                     role: msg.direction === 'inbound' ? 'user' : 'assistant',
                     content: msg.direction === 'inbound' ? msg.message_body : (msg.ai_response || msg.message_body)
                 }));
             console.log(`Contexto: ${messageHistory.length} mensajes anteriores`);
+            if (messageHistory.length > 0) {
+                console.log('=== Contexto de conversación ===');
+                messageHistory.forEach((msg, i) => {
+                    console.log(`${i + 1}. [${msg.role}]: ${msg.content.substring(0, 50)}...`);
+                });
+                console.log('================================');
+            }
         } catch (historyError) {
             console.error('Error al obtener historial de mensajes:', historyError);
             // Continuar sin historial si hay error
@@ -181,20 +201,12 @@ async function handleIncomingMessage(fromNumber, messageBody, messageSid = null)
         
         console.log(`Respuesta de IA generada: ${aiResponse}`);
         
-        // Guardar respuesta de IA en la base de datos
-        try {
-            await db.saveMessage(contact.id, {
-                direction: 'outbound',
-                messageBody: aiResponse,
-                aiResponse: aiResponse,
-                conversationId: conversation.id
-            });
-        } catch (dbError) {
-            console.error('Error al guardar respuesta de IA en DB:', dbError);
-        }
+        // Detectar si preguntaron por paquetes para enviar imagen
+        const preguntaPaquetes = /paquete|precio|costo|cuanto|cuánto|tarifa|plan/i.test(messageBody);
+        const imagenAEnviar = preguntaPaquetes ? IMAGENES.paquetes : null;
         
-        // Enviar la respuesta al usuario
-        await sendTextMessage(fromNumber, aiResponse, contact.id, conversation.id);
+        // Enviar la respuesta al usuario (el mensaje se guarda en sendTextMessage)
+        await sendTextMessage(fromNumber, aiResponse, contact.id, conversation.id, aiResponse, imagenAEnviar);
         console.log("✓ Respuesta enviada exitosamente");
     } catch (err) {
         console.error("✗ Error al procesar mensaje:", err.message);

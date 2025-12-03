@@ -9,7 +9,10 @@ async function getAIResponse(userPrompt, context = null, messageHistory = []) {
         const messages = [];
         
         // Agregar mensaje del sistema
-        messages.push({ role: "system", content: "Eres un asistente útil y amigable." });
+        messages.push({ 
+            role: "system", 
+            content: "Eres un asistente de ventas amigable. IMPORTANTE: Tus respuestas deben ser BREVES y CONCISAS, máximo 2-3 oraciones cortas. No uses listas largas ni párrafos extensos. Responde de forma directa y al punto. Límite máximo: 300 caracteres." 
+        });
         
         // Agregar contexto si existe
         if (context && context.trim() !== "") {
@@ -29,7 +32,8 @@ async function getAIResponse(userPrompt, context = null, messageHistory = []) {
 
         const requestBody = {
             model: "openai/gpt-3.5-turbo", // Modelo en formato OpenRouter
-            messages: messages
+            messages: messages,
+            max_tokens: 200 // Limitar respuesta para no exceder 1600 chars de WhatsApp
         };
 
         const response = await fetch(apiUrl, {
